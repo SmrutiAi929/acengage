@@ -39,7 +39,9 @@ const AgentVisualizer = ({
     getCompletionPercentage, 
     getCapturedCount, 
     exportData,
-    captureDataPoint // For demo purposes
+    captureDataPoint, // For demo purposes
+    activeSchemaKey,
+    schemaDefinition,
   } = useDataCollection();
   
   const {
@@ -58,7 +60,9 @@ const AgentVisualizer = ({
   // Determine if we're showing sales data (spotlight agent) or store data (authentication)
   const isSpotlightAgent = currentAgentName === 'spotlight';
   const isCarDealerAgent = currentAgentName === 'carDealer';
+  const isAceNgageSchema = activeSchemaKey === 'aceNgageExit';
   const dataToShow = isSpotlightAgent ? salesData : isCarDealerAgent ? consultationData : capturedData;
+  const visibleDataToShow = dataToShow.filter((dataPoint: any) => !(dataPoint as any).hidden);
   const completionPercentage = isSpotlightAgent 
     ? getSalesDataProgress().percentage 
     : isCarDealerAgent 
@@ -116,7 +120,7 @@ const AgentVisualizer = ({
       const url = URL.createObjectURL(dataBlob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `store-verification-data-${new Date().toISOString().split('T')[0]}.json`;
+      link.download = `${schemaDefinition.downloadPrefix}-${new Date().toISOString().split('T')[0]}.json`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -149,6 +153,15 @@ const AgentVisualizer = ({
       'full_name': UserCircleIcon,
       'car_model': TruckIcon,
       'email_id': EnvelopeIcon,
+      // AceNgage scheduling data
+      'employee_name': UserCircleIcon,
+      'availability_date': CalendarIcon,
+      'availability_time': ClockIcon,
+      'preferred_channel': ChatBubbleLeftRightIcon,
+      'preferred_contact_number': PhoneIcon,
+      'alternate_contact_number': PhoneIcon,
+      'hr_confirmation_requested': CheckCircleIcon,
+      'follow_up_notes': ClipboardDocumentListIcon,
       // Consultation data icons (car dealer agent)
       'budget_range': CreditCardIcon,
       'timeline': CalendarIcon,
@@ -165,15 +178,19 @@ const AgentVisualizer = ({
   const currentAgent = isSpotlightAgent ? {
     name: 'Spotlight',
     description: 'Collecting automotive sales lead data.',
-    status: 'Active',
+    status: sessionStatus === 'CONNECTED' ? 'Active' : 'Idle',
   } : isCarDealerAgent ? {
     name: 'Car Dealer',
     description: 'Specialized automotive consultation and sales.',
-    status: 'Active',
+    status: sessionStatus === 'CONNECTED' ? 'Active' : 'Idle',
+  } : isAceNgageSchema ? {
+    name: 'AceNgage Scheduler',
+    description: 'Coordinating GSK exit interview callbacks.',
+    status: sessionStatus === 'CONNECTED' ? 'Active' : 'Idle',
   } : {
     name: 'Authentication',
     description: 'Collecting store verification data.',
-    status: 'Active',
+    status: sessionStatus === 'CONNECTED' ? 'Active' : 'Idle',
   };
 
   // Dynamic handoff agents based on current agent
@@ -186,13 +203,16 @@ const AgentVisualizer = ({
     { name: 'Sales' },
     { name: 'Spotlight' },
     { name: 'Human Agent' },
+  ] : isAceNgageSchema ? [
+    { name: 'HR Counsellor' },
+    { name: 'Campaign Supervisor' },
   ] : [
     { name: 'Returns' },
     { name: 'Sales' },
     { name: 'Human Agent' },
   ];
 
-  const totalDataPoints = isSpotlightAgent ? 3 : isCarDealerAgent ? consultationData.length : capturedData.length;
+  const totalDataPoints = isSpotlightAgent ? 3 : isCarDealerAgent ? consultationData.length : visibleDataToShow.length;
   const metrics = isCarDealerAgent ? [
     { 
       name: 'Consultation Progress', 
@@ -202,7 +222,7 @@ const AgentVisualizer = ({
     { name: 'Call Duration', value: callDuration, icon: ClockIcon },
   ] : [
     { 
-      name: 'Data Completion', 
+      name: isAceNgageSchema ? 'Scheduling Data' : 'Data Completion', 
       value: `${capturedCount}/${totalDataPoints} (${completionPercentage}%)`, 
       icon: ClipboardDocumentListIcon 
     },
@@ -214,8 +234,8 @@ const AgentVisualizer = ({
       {/* Header */}
       <div className="bg-gradient-to-r from-purple-600 to-blue-500 text-white p-4 flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold">Data Collection Center</h2>
-          <p className="text-sm text-purple-200">Live Store Verification</p>
+          <h2 className="text-xl font-bold">{schemaDefinition.label}</h2>
+          <p className="text-sm text-purple-200">{schemaDefinition.subtitle}</p>
         </div>
         <div className="flex items-center space-x-2">
           <span className="relative flex h-3 w-3">
@@ -247,7 +267,7 @@ const AgentVisualizer = ({
           <div className="flex items-center justify-between mb-2">
             <h3 className="text-md font-semibold text-gray-700 flex items-center">
               <ClipboardDocumentListIcon className="h-5 w-5 mr-2 text-gray-500" />
-              Data Collection Progress
+              {isAceNgageSchema ? 'Scheduling Progress' : 'Data Collection Progress'}
             </h3>
             <button
               onClick={downloadData}
@@ -269,7 +289,7 @@ const AgentVisualizer = ({
           
           <div className="bg-white rounded-lg p-3 space-y-2 shadow-sm max-h-64 overflow-y-auto">
             {/* Data Collection Display for all agents */}
-            {dataToShow.map((dataPoint) => {
+            {visibleDataToShow.map((dataPoint) => {
               const IconComponent = getDataPointIcon(dataPoint.id);
               const displayName = (dataPoint as any).label || (dataPoint as any).name;
               
@@ -342,36 +362,67 @@ const AgentVisualizer = ({
         <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
           <p className="text-sm text-yellow-700 mb-2 font-medium">Demo: Simulate Data Capture</p>
           <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => captureDataPoint('store_id', 'SI-123456')}
-              className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
-            >
-              Store ID
-            </button>
-            <button
-              onClick={() => captureDataPoint('address_line_1', '123 Main Street, Shop No. 5')}
-              className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
-            >
-              Address Line 1
-            </button>
-            <button
-              onClick={() => captureDataPoint('city', 'Mumbai')}
-              className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
-            >
-              City
-            </button>
-            <button
-              onClick={() => captureDataPoint('main_phone_std', '+91-22-98765-43210')}
-              className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
-            >
-              Phone with STD
-            </button>
-            <button
-              onClick={() => captureDataPoint('payment_methods', 'Cash, UPI, Cards')}
-              className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
-            >
-              Payment Methods
-            </button>
+            {isAceNgageSchema ? (
+              <>
+                <button
+                  onClick={() => captureDataPoint('availability_date', '12 November 2025')}
+                  className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
+                >
+                  Interview Date
+                </button>
+                <button
+                  onClick={() => captureDataPoint('availability_time', '4:30 PM')}
+                  className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
+                >
+                  Interview Time
+                </button>
+                <button
+                  onClick={() => captureDataPoint('preferred_channel', 'WhatsApp call')}
+                  className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
+                >
+                  Contact Channel
+                </button>
+                <button
+                  onClick={() => captureDataPoint('preferred_contact_number', '+91-99876-54321')}
+                  className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
+                >
+                  Contact Number
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => captureDataPoint('store_id', 'SI-123456')}
+                  className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
+                >
+                  Store ID
+                </button>
+                <button
+                  onClick={() => captureDataPoint('address_line_1', '123 Main Street, Shop No. 5')}
+                  className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
+                >
+                  Address Line 1
+                </button>
+                <button
+                  onClick={() => captureDataPoint('city', 'Mumbai')}
+                  className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
+                >
+                  City
+                </button>
+                <button
+                  onClick={() => captureDataPoint('main_phone_std', '+91-22-98765-43210')}
+                  className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
+                >
+                  Phone with STD
+                </button>
+                <button
+                  onClick={() => captureDataPoint('payment_methods', 'Cash, UPI, Cards')}
+                  className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
+                >
+                  Payment Methods
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>

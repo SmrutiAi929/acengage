@@ -28,6 +28,7 @@ function Transcript({
   const [prevLogs, setPrevLogs] = useState<TranscriptItem[]>([]);
   const [justCopied, setJustCopied] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const shouldRenderTranscript = false;
 
   function scrollToBottom() {
     if (transcriptRef.current) {
@@ -98,9 +99,10 @@ function Transcript({
           ref={transcriptRef}
           className="overflow-auto p-4 flex flex-col gap-y-4 h-full"
         >
-          {[...transcriptItems]
-            .sort((a, b) => a.createdAtMs - b.createdAtMs)
-            .map((item) => {
+          {shouldRenderTranscript &&
+            [...transcriptItems]
+              .sort((a, b) => a.createdAtMs - b.createdAtMs)
+              .map((item) => {
               const {
                 itemId,
                 type,
@@ -194,19 +196,19 @@ function Transcript({
                   )}
                 </div>
               );
-            } else {
-              // Fallback if type is neither MESSAGE nor BREADCRUMB
-              return (
-                <div
-                  key={itemId}
-                  className="flex justify-center text-gray-500 text-sm italic font-mono"
-                >
-                  Unknown item type: {type}{" "}
-                  <span className="ml-2 text-xs">{timestamp}</span>
-                </div>
-              );
-            }
-          })}
+              } else {
+                // Fallback if type is neither MESSAGE nor BREADCRUMB
+                return (
+                  <div
+                    key={itemId}
+                    className="flex justify-center text-gray-500 text-sm italic font-mono"
+                  >
+                    Unknown item type: {type}{" "}
+                    <span className="ml-2 text-xs">{timestamp}</span>
+                  </div>
+                );
+              }
+            })}
         </div>
       </div>
 
